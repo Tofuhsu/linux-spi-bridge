@@ -77,7 +77,7 @@ Needs macOS on Apple silicon, Docker, and from Homebrew `qemu`, `dtc` and `arm-n
 
 ```bash
 make fetch       # kernel and Buildroot sources, checksums verified
-make linux       # root file system and two kernels, about 15 minutes
+make linux       # root file system and two kernels
 make unit        # arithmetic, and the firmware on the emulator
 make test        # the whole chain, about 10 minutes
 make test-debug  # the same with the debug kernel
@@ -105,4 +105,4 @@ With `LSB_PORT=/dev/cu.usbmodem...` the same code talks to the board instead of 
 
 ## License
 
-The kernel modules are GPL-2.0.
+GPL-2.0, see [LICENSE](LICENSE).

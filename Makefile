@@ -13,7 +13,7 @@ fetch:
 	cd dl && curl -fLO https://buildroot.org/downloads/$(BUILDROOT).tar.xz
 	cd dl && shasum -a 256 -c ../linux/SHA256SUMS
 
-# About 15 minutes the first time, most of it the cross compiler.
+# The first run takes longest, because it builds the cross compiler.
 linux:
 	linux/build.sh rootfs
 	linux/build.sh kernel normal
