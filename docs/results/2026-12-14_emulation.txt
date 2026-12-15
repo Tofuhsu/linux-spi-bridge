@@ -1,0 +1,82 @@
+test_bridge_unplugged_during_reads (test_system.Faults.test_bridge_unplugged_during_reads)
+Reads in flight when the bridge loses power end with an error in time. ... 
+RESULT [normal] bridge unplugged 20 times during reads: slowest error after 0.58 s, next read after replugging correct every time
+ok
+test_damaged_frames (test_system.Faults.test_damaged_frames)
+Every reading that Linux reports must be the right one. ... 
+RESULT [normal] 40420 frames, 10172 with flipped bits, 198 lost, 847 cut short, 760 doubled, 0 passed the CRC; 5001 readings correct, 249 reported as errors, 0 wrong; 9132 retries, 3955 repeats answered without a second transfer; 505 s
+ok
+test_no_bridge (test_system.Faults.test_no_bridge) ... ok
+test_no_sensor (test_system.Faults.test_no_sensor) ... ok
+test_sensor_pulled_out_while_in_use (test_system.Faults.test_sensor_pulled_out_while_in_use) ... ok
+test_load_and_unload (test_system.Lifetime.test_load_and_unload)
+Both modules in and out, half of the time while a reader is running. ... 
+RESULT [normal] 100 load and unload cycles, 50 of them during reads: 0 kernel warnings
+ok
+test_read_time (test_system.Lifetime.test_read_time) ... 
+RESULT [normal] one reading: 78 bytes on the UART, 6.8 ms of line time at 115200 baud; median 14.4 ms first to last frame in this setup (emulated UARTs, no baud timing)
+ok
+test_the_checks_see_a_real_bug (test_system.Lifetime.test_the_checks_see_a_real_bug)
+Three deliberate bugs, one for each checker the other tests rely on. ... skipped 'needs the debug kernel'
+test_against_the_in_tree_driver (test_system.Values.test_against_the_in_tree_driver) ... 
+RESULT [normal] own driver: 2.00 bridge requests per value read
+
+RESULT [normal] in-tree driver: 3.67 bridge requests per value read
+
+RESULT [normal] temperature: largest difference to the in-tree driver 10 milli degC over 11 settings
+
+RESULT [normal] pressure: largest difference to the in-tree driver 0 kPa over 11 settings
+
+RESULT [normal] humidity: largest difference to the in-tree driver 0 milli %RH over 11 settings
+ok
+test_matches_the_firmware_code (test_system.Values.test_matches_the_firmware_code)
+Same registers, the driver's result and the STM32 logger's C code. ... 
+RESULT [normal] driver equals the firmware's code at 40 of 40 sensor settings
+ok
+test_oversampling_setting (test_system.Values.test_oversampling_setting) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 557.278s
+
+OK (skipped=1)
+test_bridge_unplugged_during_reads (test_system.Faults.test_bridge_unplugged_during_reads)
+Reads in flight when the bridge loses power end with an error in time. ... 
+RESULT [debug] bridge unplugged 20 times during reads: slowest error after 0.57 s, next read after replugging correct every time
+ok
+test_damaged_frames (test_system.Faults.test_damaged_frames)
+Every reading that Linux reports must be the right one. ... 
+RESULT [debug] 40575 frames, 10249 with flipped bits, 204 lost, 853 cut short, 762 doubled, 0 passed the CRC; 4991 readings correct, 259 reported as errors, 0 wrong; 9187 retries, 3950 repeats answered without a second transfer; 510 s
+ok
+test_no_bridge (test_system.Faults.test_no_bridge) ... ok
+test_no_sensor (test_system.Faults.test_no_sensor) ... ok
+test_sensor_pulled_out_while_in_use (test_system.Faults.test_sensor_pulled_out_while_in_use) ... ok
+test_load_and_unload (test_system.Lifetime.test_load_and_unload)
+Both modules in and out, half of the time while a reader is running. ... 
+RESULT [debug] 100 load and unload cycles, 50 of them during reads: 0 kernel warnings
+ok
+test_read_time (test_system.Lifetime.test_read_time) ... 
+RESULT [debug] one reading: 78 bytes on the UART, 6.8 ms of line time at 115200 baud; median 15.0 ms first to last frame in this setup (emulated UARTs, no baud timing)
+ok
+test_the_checks_see_a_real_bug (test_system.Lifetime.test_the_checks_see_a_real_bug)
+Three deliberate bugs, one for each checker the other tests rely on. ... ok
+test_against_the_in_tree_driver (test_system.Values.test_against_the_in_tree_driver) ... 
+RESULT [debug] own driver: 2.00 bridge requests per value read
+
+RESULT [debug] in-tree driver: 3.67 bridge requests per value read
+
+RESULT [debug] temperature: largest difference to the in-tree driver 10 milli degC over 11 settings
+
+RESULT [debug] pressure: largest difference to the in-tree driver 0 kPa over 11 settings
+
+RESULT [debug] humidity: largest difference to the in-tree driver 0 milli %RH over 11 settings
+ok
+test_matches_the_firmware_code (test_system.Values.test_matches_the_firmware_code)
+Same registers, the driver's result and the STM32 logger's C code. ... 
+RESULT [debug] driver equals the firmware's code at 40 of 40 sensor settings
+ok
+test_oversampling_setting (test_system.Values.test_oversampling_setting) ... ok
+
+----------------------------------------------------------------------
+Ran 11 tests in 601.507s
+
+OK
