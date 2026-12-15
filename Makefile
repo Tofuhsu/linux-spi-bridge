@@ -3,7 +3,7 @@
 LINUX     := linux-6.18.68
 BUILDROOT := buildroot-2026.08.2
 EMU_REPO  := https://github.com/Tofuhsu/cortex-m-emu.git
-EMU_BASE  := 830d019
+EMU_BASE  := c2744f5
 
 .PHONY: fetch linux modules firmware test test-debug unit clean
 
