@@ -26,7 +26,7 @@ BME280
 
 ## Results on the board
 
-NUCLEO-F446RE with an HW-611 BME280 module, 2026-12-15, bridge firmware from commit `2c69db3`, normal kernel. The raw output is in [docs/hardware](docs/hardware).
+NUCLEO-F446RE with an HW-611 BME280 module, 2026-12-15, bridge firmware from commit `57a019c`, normal kernel. The raw output is in [docs/hardware](docs/hardware).
 
 | What | Result |
 | --- | --- |
