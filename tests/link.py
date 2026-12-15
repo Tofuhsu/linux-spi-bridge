@@ -165,7 +165,13 @@ class Relay:
                         raise TimeoutError
                     return os.read(fd, 4096)
 
-                self.peer["bridge"] = lambda data: os.write(fd, data)
+                def write(data):
+                    # The board's ST-LINK (V2J33M25, macOS host) stops passing
+                    # bytes after a write of 16, 32, 48 ... bytes until it is
+                    # plugged in again. The bridge ignores an extra zero.
+                    os.write(fd, data if len(data) % 16 else data + b"\0")
+
+                self.peer["bridge"] = write
                 self._pump("bridge", read)
             except (OSError, termios.error):
                 pass

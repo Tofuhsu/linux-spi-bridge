@@ -2,6 +2,7 @@
 
     LSB_PORT=/dev/cu.usbmodemXXXX python3 test_board.py
 
+LSB_SKIP_MANUAL=1 leaves out the steps that need a person at the bench.
 Without LSB_PORT it runs against the emulator, which checks this script.
 """
 import ctypes
@@ -16,6 +17,7 @@ from lab import ROOT, Lab
 from test_system import INPUTS, LAST
 
 BOARD = os.environ.get("LSB_PORT")
+SKIP_MANUAL = "LSB_SKIP_MANUAL" in os.environ
 IIO = "/sys/bus/iio/devices/iio:device0"
 CHANNELS = ("temp", "pressure", "humidityrelative")
 UNITS = ("milli degC", "Pa", "milli %RH")
@@ -58,6 +60,17 @@ def sample(lab):
 
 def switch(lab, old, new):
     lab.run(f"echo spi0.0 > /sys/bus/spi/drivers/{old}/unbind; echo spi0.0 > /sys/bus/spi/drivers/{new}/bind")
+
+
+def missing_sensor(lab, expect):
+    lab.run("rmmod lsb_bme280")
+    ask("USB out, pull the sensor's SDO wire (PB4), USB in, wait two seconds.", lab.toggle_sensor)
+    lab.load("lsb_bme280")
+    expect("no BME280: chip id" in lab.run("dmesg | tail -3"), "missing sensor is reported at load: "
+           + lab.run("dmesg | grep 'chip id' | tail -1"))
+    ask("USB out, put the wire back, USB in, wait two seconds.", lab.toggle_sensor)
+    lab.run("echo spi0.0 > /sys/bus/spi/drivers/lsb_bme280/bind")
+    expect(sample(lab) is not None, f"sensor back: {sample(lab)}")
 
 
 def main():
@@ -125,10 +138,11 @@ def main():
                 good += 1
         with lab.relay.lock:
             lab.relay.faults = link.Faults()
-        expect(wrong == 0, f"{faults.count['flip']} frames with flipped bits: {good} readings good, "
+        # On the emulator about 95 % of the readings survive this much damage.
+        expect(wrong == 0 and good > 4 * errors, f"{faults.count['flip']} frames with flipped bits: {good} readings good, "
                            f"{errors} errors, {wrong} wrong")
 
-        for i in range(3):
+        for i in range(0 if SKIP_MANUAL else 3):
             lab._type(f"while a=$(cut -d' ' -f1 /proc/uptime); dd if={IIO}/{INPUTS[0]} of=/tmp/v bs=64 count=1 "
                       "2>/dev/null; do :; done; echo \"#$a $(cut -d' ' -f1 /proc/uptime)#\"")
             ask("Pull the USB cable out while it reads.", lab.unplug)
@@ -139,14 +153,8 @@ def main():
             expect(took < 0.8 and sample(lab) is not None,
                    f"unplug {i + 1}: error after {took:.2f} s, reads again: {sample(lab)}")
 
-        lab.run("rmmod lsb_bme280")
-        ask("USB out, pull the sensor's SDO wire (PB4), USB in, wait two seconds.", lab.toggle_sensor)
-        lab.load("lsb_bme280")
-        expect("no BME280: chip id" in lab.run("dmesg | tail -3"), "missing sensor is reported at load: "
-               + lab.run("dmesg | grep 'chip id' | tail -1"))
-        ask("USB out, put the wire back, USB in, wait two seconds.", lab.toggle_sensor)
-        lab.run("echo spi0.0 > /sys/bus/spi/drivers/lsb_bme280/bind")
-        expect(sample(lab) is not None, f"sensor back: {sample(lab)}")
+        if not SKIP_MANUAL:
+            missing_sensor(lab, expect)
 
         say("counters: " + ", ".join(f"{k} {v}" for k, v in lab.stats().items()))
         expect(not lab.kernel_complaints(), f"kernel warnings: {lab.kernel_complaints()}")

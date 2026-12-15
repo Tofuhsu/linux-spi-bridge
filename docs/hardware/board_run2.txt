@@ -1,0 +1,10 @@
+RESULT [board] pass: first reading (27530.0, 101143.0, 32721.0)
+RESULT [board] pass: driver equals the firmware's code in 100 of 100 samples
+RESULT [board] one reading, first request to last reply at the relay: median 20.6 ms, 95 % under 21.9 ms, 200 readings, oversampling x1
+RESULT [board] in_temp: own mean 27807.50 sd 38.99, in-tree mean 27797.80 sd 30.34 milli degC, 100 readings each, oversampling x2
+RESULT [board] in_pressure: own mean 101145.67 sd 1.83, in-tree mean 101143.80 sd 1.74 Pa, 100 readings each, oversampling x16
+RESULT [board] in_humidityrelative: own mean 32430.69 sd 58.35, in-tree mean 32425.62 sd 48.83 milli %RH, 100 readings each, oversampling x16
+RESULT [board] pass: 2004 frames with flipped bits: 962 readings good, 47 errors, 0 wrong
+RESULT [board] counters: host requests 4634, host retries 1758, host timeouts 466, host failures 47, host damaged 1203, host naks 848, host stale 107, bridge good 5436, bridge damaged 1162, bridge transfers 4580, bridge repeats 780, bridge dropped 0, bridge overruns 0
+RESULT [board] pass: kernel warnings: []
+all passed

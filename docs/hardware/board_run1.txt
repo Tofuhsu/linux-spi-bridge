@@ -1,0 +1,23 @@
+RESULT [board] pass: first reading (28180.0, 101214.0, 33999.0)
+RESULT [board] pass: driver equals the firmware's code in 100 of 100 samples
+RESULT [board] one reading, first request to last reply at the relay: median 20.2 ms, 95 % under 21.8 ms, 200 readings, oversampling x1
+RESULT [board] in_temp: own mean 28072.20 sd 101.28, in-tree mean 28064.10 sd 101.51 milli degC, 100 readings each, oversampling x2
+RESULT [board] in_pressure: own mean 101206.63 sd 2.70, in-tree mean 101204.35 sd 2.58 Pa, 100 readings each, oversampling x16
+RESULT [board] in_humidityrelative: own mean 33949.52 sd 66.62, in-tree mean 33954.25 sd 71.52 milli %RH, 100 readings each, oversampling x16
+RESULT [board] pass: 2001 frames with flipped bits: 0 readings good, 1536 errors, 0 wrong
+
+>>> Pull the USB cable out while it reads. Then press Return. 
+>>> Plug the USB cable back in and wait two seconds. Then press Return. RESULT [board] pass: unplug 1: error after 0.55 s, reads again: (27530.0, 101164.0, 34289.0)
+
+>>> Pull the USB cable out while it reads. Then press Return. 
+>>> Plug the USB cable back in and wait two seconds. Then press Return. RESULT [board] pass: unplug 2: error after 0.62 s, reads again: (27550.0, 101164.0, 34312.0)
+
+>>> Pull the USB cable out while it reads. Then press Return. 
+>>> Plug the USB cable back in and wait two seconds. Then press Return. RESULT [board] pass: unplug 3: error after 0.63 s, reads again: (27550.0, 101160.0, 34211.0)
+
+>>> USB out, pull the sensor's SDO wire (PB4), USB in, wait two seconds. Then press Return. RESULT [board] pass: missing sensor is reported at load: [ 1816.224175] lsb_bme280 spi0.0: error -19: no BME280: chip id 0xff
+
+>>> USB out, put the wire back, USB in, wait two seconds. Then press Return. RESULT [board] pass: sensor back: (27400.0, 101165.0, 34153.0)
+RESULT [board] counters: host requests 4316, host retries 6158, host timeouts 7690, host failures 1539, host damaged 9, host naks 1, host stale 0, bridge good 18, bridge damaged 0, bridge transfers 17, bridge repeats 0, bridge dropped 0, bridge overruns 0
+RESULT [board] pass: kernel warnings: []
+all passed

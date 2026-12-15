@@ -1,4 +1,4 @@
-# Board steps (not done yet)
+# Board steps (done 2026-12-15)
 
 Every wiring step is done with the USB cable out. Send a photo of the wiring before the first power-up.
 
@@ -27,6 +27,8 @@ The sensor must be powered from 3V3, not 5V.
 6. Optional: logic analyzer on PB3, PB4, PB5 and PB6. One reading is two chip-select pulses, 4 and 13 bytes at 1 MHz.
 
 Record the date, commit, board, sensor module and compiler version with every number.
+
+`LSB_SKIP_MANUAL=1` leaves out step 4. `docs/hardware/board_run1.txt` is the first run with all manual steps; its damaged-frame line is not valid (see the README, "Bugs the tests found"). `board_run2.txt` is the rerun of the automatic part after the fix.
 
 ## If it does not work
 
