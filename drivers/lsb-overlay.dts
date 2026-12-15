@@ -1,0 +1,20 @@
+/dts-v1/;
+/plugin/;
+/*
+ * Added to the device tree QEMU makes for its "virt" machine. The second PL011
+ * is wired to the bridge. A UART with a child node gets no /dev/ttyAMA1: the
+ * serdev core hands it to the driver of the child.
+ */
+&{/pl011@9040000} {
+	mcu {
+		compatible = "lsb,uart-spi-bridge";
+		#address-cells = <1>;
+		#size-cells = <0>;
+
+		sensor@0 {
+			compatible = "bosch,bme280";
+			reg = <0>;
+			spi-max-frequency = <10000000>;
+		};
+	};
+};

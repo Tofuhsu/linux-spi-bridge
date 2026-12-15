@@ -1,0 +1,10 @@
+#!/bin/sh
+# Mount the folder QEMU shares with the host (modules under test and scripts).
+case "$1" in
+start)
+	mkdir -p /host
+	mount -t 9p -o trans=virtio,version=9p2000.L,ro host /host 2>/dev/null ||
+		echo "no host folder shared"
+	mountpoint -q /sys/kernel/debug || mount -t debugfs none /sys/kernel/debug
+	;;
+esac

@@ -1,0 +1,260 @@
+diff --git a/src/main.c b/src/main.c
+index 902d830..af2db5d 100644
+--- a/src/main.c
++++ b/src/main.c
+@@ -23,14 +23,24 @@
+  *     --temperature-centi n, --pressure-pa n, --humidity-percent n  BME280 inputs
+  *     --die-temp-centi n, --vdda-mv n  ADC inputs (internal sensor, VDDA)
+  *     --iwdg-steps-per-lsi n  steps per LSI period for the IWDG model (default 500)
++ *     --uart-unix path  connect USART2 to a listening Unix stream socket, both
++ *         directions, until the other end closes it. Wall-clock input, so a run
++ *         with this option is not deterministic. -n 0 means no step limit
++ *     --bme280-absent  start with no BME280 on SPI1 (MISO reads 0xFF); SIGUSR1
++ *         unplugs or replugs it while running
+  */
+ #include <errno.h>
+ #include <limits.h>
++#include <poll.h>
++#include <signal.h>
+ #include <stdint.h>
+ #include <stdio.h>
+ #include <stdlib.h>
+ #include <string.h>
++#include <sys/socket.h>
+ #include <sys/stat.h>
++#include <sys/un.h>
++#include <unistd.h>
+ 
+ #include "bus.h"
+ #include "cpu.h"
+@@ -93,6 +103,12 @@ typedef struct {
+     uint32_t reset_flags;
+     unsigned resets;
+     uint64_t total_steps; /* steps across resets */
++    /* Live UART (--uart-unix); fd is -1 without one. */
++    int link_fd;
++    bool link_closed;
++    uint8_t link_rx[512];
++    size_t link_count, link_offset;
++    uint64_t link_sleep_steps, link_next_byte;
+ } machine_t;
+ 
+ static void dump_registers(const cpu_t *cpu)
+@@ -147,6 +163,50 @@ static void update_button(machine_t *m)
+     if (next != levels) gpio_set_inputs(m->gpio[2], next);
+ }
+ 
++#define LINK_POLL_STEPS 256u
++/* One received byte per this many steps. A byte at 115200 baud lasts 1389
++ * cycles of a 16 MHz core; a step is one instruction, so 700 steps is the
++ * same order. Without a gap the RX interrupt would starve the main loop. */
++#define LINK_BYTE_STEPS 700u
++
++static volatile sig_atomic_t sensor_toggle;
++static void on_sigusr1(int sig) { (void)sig; sensor_toggle = 1; }
++
++static int link_open(const char *path)
++{
++    struct sockaddr_un a = {.sun_family = AF_UNIX};
++    if (strlen(path) >= sizeof a.sun_path) { errno = ENAMETOOLONG; return -1; }
++    strcpy(a.sun_path, path);
++    int fd = socket(AF_UNIX, SOCK_STREAM, 0);
++    if (fd >= 0 && connect(fd, (struct sockaddr *)&a, sizeof a) != 0) { close(fd); fd = -1; }
++    return fd;
++}
++
++/* Offer the next byte like --uart-rx, at the pace above. The socket is read only when the
++ * buffer is empty, and the host thread waits (1 ms at most) when the core
++ * slept through the whole interval, so an idle firmware does not spin. */
++static void link_step(machine_t *m)
++{
++    if (m->link_offset < m->link_count) {
++        if (m->cpu.steps >= m->link_next_byte && usart_receive(m->usart2, m->link_rx[m->link_offset])) {
++            m->link_offset++;
++            m->link_next_byte = m->cpu.steps + LINK_BYTE_STEPS;
++        }
++        return;
++    }
++    if (m->cpu.steps % LINK_POLL_STEPS) return;
++    bool idle = m->cpu.sleep_steps - m->link_sleep_steps >= LINK_POLL_STEPS - 1u;
++    m->link_sleep_steps = m->cpu.sleep_steps;
++    if (idle) {
++        struct pollfd p = {.fd = m->link_fd, .events = POLLIN};
++        if (poll(&p, 1, 1) <= 0) return;
++    }
++    ssize_t n = recv(m->link_fd, m->link_rx, sizeof m->link_rx, MSG_DONTWAIT);
++    if (n == 0 || (n < 0 && errno != EAGAIN && errno != EWOULDBLOCK && errno != EINTR)) m->link_closed = true;
++    m->link_count = n > 0 ? (size_t)n : 0;
++    m->link_offset = 0;
++}
++
+ /* After each step: one tick for SysTick, DMA and IWDG (steps, not clock
+  * cycles), then host inputs. */
+ static void after_step(void *ctx)
+@@ -166,6 +226,11 @@ static void after_step(void *ctx)
+         }
+     }
+     if (m->press_count) update_button(m);
++    if (m->link_fd >= 0) link_step(m);
++    if (sensor_toggle) {
++        sensor_toggle = 0;
++        bme280_set_present(m->bme_spi, !bme280_is_present(m->bme_spi));
++    }
+ }
+ 
+ static void pend_systick(void *ctx) { cpu_pend_exception(ctx, CPU_EXCEPTION_SYSTICK); }
+@@ -201,6 +266,10 @@ static void print_usart_byte(void *ctx, uint8_t byte)
+ {
+     machine_t *m = ctx;
+     vcd_uart(m->vcd, m->cpu.steps + 1u, byte);
++    if (m->link_fd >= 0) {
++        if (send(m->link_fd, &byte, 1, 0) != 1) m->link_closed = true;
++        return;
++    }
+     FILE *out = m->uart_out ? m->uart_out : stdout;
+     putc(byte, out);
+     if (!m->uart_out) fflush(stdout);
+@@ -274,6 +343,7 @@ static void wire_cpu(machine_t *m)
+ static void machine_reset(machine_t *m, uint32_t flags)
+ {
+     m->total_steps += m->cpu.steps;
++    m->link_next_byte = m->link_sleep_steps = 0;
+     rcc_system_reset(m->rcc, flags);
+     for (unsigned i = 0; i < 3; ++i) gpio_reset(m->gpio[i]);
+     systick_reset(m->systick);
+@@ -309,11 +379,12 @@ int main(int argc, char **argv)
+     unsigned long long max_steps = 1000000, iwdg_ratio = 500;
+     int32_t temperature = 2500, die_temperature = 2500;
+     long pressure = 101325, humidity = 50, vdda = 3300;
+-    bool stats = false;
++    bool stats = false, sensor_absent = false;
+     const char *path = NULL, *vcd_path = NULL, *regs_path = NULL, *oled_path = NULL, *flash_path = NULL,
+-               *uart_path = NULL;
++               *uart_path = NULL, *link_path = NULL;
+     long gdb_port = -1;
+     m.button_hold = 20000;
++    m.link_fd = -1;
+     for (int i = 1; i < argc; i++) {
+         long value;
+         if (strcmp(argv[i], "-n") == 0 && i + 1 < argc) {
+@@ -324,6 +395,8 @@ int main(int argc, char **argv)
+         else if (strcmp(argv[i], "--oled-dump") == 0 && i + 1 < argc) oled_path = argv[++i];
+         else if (strcmp(argv[i], "--flash-out") == 0 && i + 1 < argc) flash_path = argv[++i];
+         else if (strcmp(argv[i], "--uart-out") == 0 && i + 1 < argc) uart_path = argv[++i];
++        else if (strcmp(argv[i], "--uart-unix") == 0 && i + 1 < argc) link_path = argv[++i];
++        else if (strcmp(argv[i], "--bme280-absent") == 0) sensor_absent = true;
+         else if (strcmp(argv[i], "--stats") == 0) stats = true;
+         else if (strcmp(argv[i], "--gpio-log") == 0 && i + 1 < argc) {
+             if (!parse_pins(argv[++i], &m)) goto usage;
+@@ -362,7 +435,8 @@ int main(int argc, char **argv)
+         } else if (argv[i][0] == '-' || path) goto usage;
+         else path = argv[i];
+     }
+-    if (!path) goto usage;
++    if (!path || (link_path && uart_path)) goto usage;
++    if (max_steps == 0) max_steps = ULLONG_MAX;
+     /* Outputs must not truncate the input image or each other. */
+     const char *outputs[] = {vcd_path, regs_path, oled_path, flash_path, uart_path};
+     for (unsigned a = 0; a < 5; ++a) {
+@@ -416,6 +490,7 @@ int main(int argc, char **argv)
+         bme280_set_pressure(bmes[i], (uint32_t)pressure);
+         bme280_set_humidity(bmes[i], (uint32_t)humidity * 1024u);
+     }
++    bme280_set_present(m.bme_spi, !sensor_absent);
+     adc_set_die_temperature(m.adc, die_temperature);
+     adc_set_vdda(m.adc, (uint32_t)vdda);
+     /* BME280 on I2C1 (0x76, the earlier firmware) and a second BME280 on SPI1
+@@ -440,6 +515,9 @@ int main(int argc, char **argv)
+     for (unsigned i = 0; i < sizeof periphs / sizeof periphs[0]; ++i)
+         if (bus_add_periph(m.bus, periphs[i]) != 0) { fprintf(stderr, "cannot register peripheral models\n"); goto cleanup; }
+     if (vcd_path && !(m.vcd = vcd_open(vcd_path))) { perror(vcd_path); goto cleanup; }
++    if (link_path && (m.link_fd = link_open(link_path)) < 0) { perror(link_path); goto cleanup; }
++    signal(SIGPIPE, SIG_IGN);
++    signal(SIGUSR1, on_sigusr1);
+     if (uart_path && !(m.uart_out = fopen(uart_path, "wb"))) { perror(uart_path); goto cleanup; }
+     if (regs_path) {
+         regs = fopen(regs_path, "w");
+@@ -466,7 +544,7 @@ int main(int argc, char **argv)
+     if (gdb_port >= 0) {
+         if (gdbstub_serve(&m.cpu, m.bus, (uint16_t)gdb_port) != 0) goto cleanup;
+     } else {
+-        while (!m.cpu.halted && m.total_steps + m.cpu.steps < max_steps) {
++        while (!m.cpu.halted && !m.link_closed && m.total_steps + m.cpu.steps < max_steps) {
+             uint64_t before = m.cpu.steps;
+             cpu_step(&m.cpu, m.bus);
+             if (regs && m.cpu.steps != before) trace_registers(regs, &m.cpu);
+@@ -481,7 +559,7 @@ int main(int argc, char **argv)
+         }
+     }
+     vcd_end(m.vcd, m.cpu.steps + 1u);
+-    printf("stopped: %s\n", m.cpu.halted ? m.cpu.halt_reason : "step limit reached");
++    printf("stopped: %s\n", m.cpu.halted ? m.cpu.halt_reason : m.link_closed ? "UART link closed" : "step limit reached");
+     dump_registers(&m.cpu);
+     if (bus_unmapped_count(m.bus)) printf("note: %u unmapped accesses (last 0x%08x)\n",
+                                         bus_unmapped_count(m.bus), bus_last_unmapped_addr(m.bus));
+@@ -558,6 +636,7 @@ int main(int argc, char **argv)
+     }
+     if (flash_path && write_file(flash_path, bus_flash_data(m.bus), FLASH_SIZE) != 0) result = 1;
+ cleanup:
++    if (m.link_fd >= 0) close(m.link_fd);
+     if (m.uart_out && fclose(m.uart_out)) result = 1;
+     if (regs && (ferror(regs) || fflush(regs))) result = 1;
+     if (regs && fclose(regs)) result = 1;
+@@ -574,7 +653,8 @@ usage:
+                     "[--uart-rx text] [--uart-rx-at step text] [--button-press step] [--button-hold steps] "
+                     "[--oled-dump file] [--flash-out file] [--uart-out file] [--gpio-log PA0,PB1,...] [--stats] "
+                     "[--temperature-centi -4000..8500] [--pressure-pa 30000..110000] [--humidity-percent 0..100] "
+-                    "[--die-temp-centi -4000..12500] [--vdda-mv 1800..3600] [--iwdg-steps-per-lsi n] firmware.bin\n",
++                    "[--die-temp-centi -4000..12500] [--vdda-mv 1800..3600] [--iwdg-steps-per-lsi n] "
++                    "[--uart-unix path] [--bme280-absent] firmware.bin\n",
+             argv[0]);
+     return 2;
+ }
+diff --git a/src/periph/bme280.c b/src/periph/bme280.c
+index 0516adf..b9e7e9e 100644
+--- a/src/periph/bme280.c
++++ b/src/periph/bme280.c
+@@ -19,6 +19,7 @@ struct bme280 {
+     /* SPI front end (datasheet 6.3): first byte = register with bit 7 =
+      * read flag; reads auto-increment, writes are control/data pairs. */
+     bool spi_selected, spi_have_control, spi_reading;
++    bool absent;
+     int32_t temperature;
+     uint32_t humidity, pressure;
+ };
+@@ -179,6 +180,7 @@ static void spi_select(void *ctx, bool selected)
+ static uint8_t spi_transfer(void *ctx, uint8_t mosi)
+ {
+     bme280_t *b = ctx;
++    if (b->absent) return 0xFFu;
+     if (b->spi_reading) return read_device(b, true);
+     if (!b->spi_have_control) {
+         b->spi_have_control = true;
+@@ -194,6 +196,14 @@ static uint8_t spi_transfer(void *ctx, uint8_t mosi)
+     return 0xFFu;
+ }
+ 
++void bme280_set_present(bme280_t *b, bool present)
++{
++    if (present && b->absent) bme280_reset(b);
++    b->absent = !present;
++}
++
++bool bme280_is_present(const bme280_t *b) { return !b->absent; }
++
+ spi_device_t bme280_as_spi_device(bme280_t *b)
+ {
+     return (spi_device_t){b, spi_select, spi_transfer};
+diff --git a/src/periph/bme280.h b/src/periph/bme280.h
+index c67c2d1..5c0ddcc 100644
+--- a/src/periph/bme280.h
++++ b/src/periph/bme280.h
+@@ -21,4 +21,8 @@ bool bme280_set_humidity(bme280_t *bme, uint32_t percent_q10);
+ bool bme280_set_pressure(bme280_t *bme, uint32_t pascals);
+ uint8_t bme280_peek(const bme280_t *bme, uint8_t reg);
+ 
++/* SPI only. An absent sensor leaves MISO high (0xFF). Plugging it back in
++ * restores the power-on register values. A new model is present. */
++void bme280_set_present(bme280_t *b, bool present);
++bool bme280_is_present(const bme280_t *b);
+ #endif
